@@ -49,39 +49,39 @@ const (
 	// **按 realm 分开**（2026-10-30 双版本抓包实测）：两版上报的版本三元组不同，
 	// 且 commit/releaseDate 是打包期常量、无法从版本号推导：
 	//
-	//	CN 5.11.3    ideVersion 5.11.3 commit ecace0f7… releaseDate 1794502169764
-	//	global 5.9.4 ideVersion 5.9.4 commit fa0a0901… releaseDate 1793288804029
+	//	CN 5.13.1    ideVersion 5.13.1 commit 61cd03a9… releaseDate 1796898248490
+	//	global 5.12.5 ideVersion 5.12.5 commit fa32a818… releaseDate 1797266420316
 	//
-	// CN 三元组 2026-11-16 按 5.11.3 分发包重采（来源同旧值口径：cli/product.json 的
-	// genieVersion / commit / date，与安装包文件名里的短 hash `ecace0f7` 交叉一致）：
-	//   genieVersion = 5.11.3
-	//   commit       = ecace0f7028166695994300182295329b8b95449
-	//   date         = 2026-11-12T16:49:29.764Z → 1794502169764
+	// CN 三元组 2026-12-16 按本机 5.13.1 分发包与 /v2/report 真机 body 双证：
+	//   genieVersion = 5.13.1
+	//   commit       = 61cd03a9f38abd03b26b467a1606cd7ee9ebdf1b
+	//   date         = 2026-12-10T10:24:08.490Z → 1796898248490
+	// 动态抓包 /v2/report 上报体里 ideVersion/extVersion=5.13.1、commit/releaseDate 即上值。
 	//
-	// 旧值（5.9.3：d4692421… / 1793093056315）来自真机 /v2/report 的 7 条事件，
-	// 与当时的 product.json 交叉一致；新值只有静态证据（未抓 5.11.3 的包上报），
-	// releaseDate 取 product.json 的 date 而非报告事件值，两者历史上相差 ~5s。
+	// 旧值（5.12.3：ecf7b820… / 1796233767233）来自 5.12.3 分发包。
 	//
 	// 此前不分档、恒用 global 的三元组，等于给每个国内号都盖了国际版的包指纹
 	// （版本号与安装清单自相矛盾），是最容易被设备侧写识破的一处。
-	desktopVersionCN         = "5.11.3"
-	desktopCommitCN          = "ecace0f7028166695994300182295329b8b95449"
-	desktopReleaseDateCN     = int64(1794502169764)
-	// global 三元组按 5.9.4 国际分发包重采（2026-10-30 拆包）：
-	//   cli/product.json commit = fa0a0901906addaa1a4259f6df347388a5563ded
-	//   cli/product.json date   = 2026-10-29T15:46:44.029Z → 1793288804029
-	//   真机 /v2/update?platform=workbuddy-win32-x64-user&version=5.9.4 与 UA 段一致。
-	desktopVersionGlobal     = "5.9.4"
-	desktopCommitGlobal      = "fa0a0901906addaa1a4259f6df347388a5563ded"
-	desktopReleaseDateGlobal = int64(1793288804029)
+	desktopVersionCN         = "5.13.1"
+	desktopCommitCN          = "61cd03a9f38abd03b26b467a1606cd7ee9ebdf1b"
+	desktopReleaseDateCN     = int64(1796898248490)
+	// global 三元组 2026-12-16 按本机国际版 5.12.5 分发包与 /v2/report 真机 body 双证：
+	//   ideVersion  = 5.12.5
+	//   commit      = fa32a818e8923b79bf4e17240ef9391f9ed128cb
+	//   releaseDate = 2026-12-14T16:40:20.316Z → 1797266420316
+	// 动态抓包上报体里 ideVersion/extVersion=5.12.5、commit/releaseDate 即上值。
+	desktopVersionGlobal     = "5.12.5"
+	desktopCommitGlobal      = "fa32a818e8923b79bf4e17240ef9391f9ed128cb"
+	desktopReleaseDateGlobal = int64(1797266420316)
 )
 
 // desktopBase 桌面端 /v2/report 与 user-asset 走 chatBase（copilot.tencent.com）。
 func (c *Client) desktopBase(a *auth.Auth) string { return c.chatBase(a) }
 
 // desktopUAFor 桌面端 UA：两段品牌一致（与业务链路同源，都是 SDK 的 buildUserAgent）。
-// CN 5.11.3 → `WorkBuddy/5.11.3 WorkBuddy/5.11.3 CLI/2.176.0`；
-// global 5.9.4 → `workbuddy-ai/5.9.4 workbuddy-ai/5.9.4 CLI/2.165.0`（真机实测）。
+// CN 5.13.1 → `WorkBuddy/5.13.1 WorkBuddy/5.13.1 CLI/2.185.0`；
+// global 5.12.5 → `workbuddy-ai/5.12.5 workbuddy-ai/5.12.5 CLI/2.181.0`
+// （global 版本段 2026-12-16 按本机 5.12.5 分发包静态重采，/v2/report 真机 body 双证）。
 func desktopUAFor(a *auth.Auth) string {
 	ver, _, _ := desktopTriple(a)
 	brand := uaBrandFor(a)
@@ -367,7 +367,7 @@ func DesktopAutomationCreateEvent(name string) DesktopEvent {
 //	Accept: application/json, text/plain, */*
 //	Content-Type: application/json;charset=UTF-8
 //	X-Request-ID / X-Product: SaaS
-//	User-Agent: WorkBuddy/5.11.3 WorkBuddy/5.11.3 CLI/2.176.0
+//	User-Agent: WorkBuddy/5.13.1 WorkBuddy/5.13.1 CLI/2.185.0
 //	Authorization / X-User-Id / X-Domain: www.workbuddy.cn
 //
 // **没有** sec-ch-ua / Sec-Fetch-* / Origin / Referer / x-client-platform。

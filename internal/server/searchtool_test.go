@@ -1,6 +1,8 @@
 package server
 
 import (
+	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -9,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/misakano7545/workbuddy2api-panel/internal/auth"
+	"github.com/misakano7545/workbuddy2api-panel/internal/livecfg"
 	"github.com/misakano7545/workbuddy2api-panel/internal/upstream"
 )
 
@@ -314,8 +317,21 @@ func TestAnthropicToolsServerToolRouting(t *testing.T) {
 	}
 }
 
+// decodeJSON 解析假上游记下的请求体（string(b) 已经把字节献成 string，gzip 流保真）。
+//
+// 出站 chat body 超 gzipMinChatBody 就会带 Content-Encoding: gzip —— 这是产线的正常
+// 形态（真机 CN 的 chat body 本来就是压的，见 client.go 的注释与 official_chat_head.txt），
+// 长度随 message 数量涨落，测试不能假定某一轮一定是明文。这里统一先试 gunzip。
 func decodeJSON(s string, v any) error {
-	return json.Unmarshal([]byte(s), v)
+	raw := []byte(s)
+	if len(raw) > 2 && raw[0] == 0x1f && raw[1] == 0x8b {
+		if zr, err := gzip.NewReader(bytes.NewReader(raw)); err == nil {
+			if plain, err := io.ReadAll(zr); err == nil {
+				raw = plain
+			}
+		}
+	}
+	return json.Unmarshal(raw, v)
 }
 
 func bodyHasTool(obj map[string]any, name string) bool {
@@ -386,6 +402,30 @@ func TestResponsesWithoutHostedSearchSkipsProbe(t *testing.T) {
 	}
 	if f.chatCalls != 1 || len(f.searchQ) != 0 {
 		t.Fatalf("不该探测/检索: chatCalls=%d searchQ=%v", f.chatCalls, f.searchQ)
+	}
+}
+
+// TestHostedWebSearchSwitchOffSkipsProbe features.hosted_web_search_enabled=false：
+// 客户端照旧声明托管 web_search，网关也不探测/不检索，直接一趟上游（issue #396）。
+func TestHostedWebSearchSwitchOffSkipsProbe(t *testing.T) {
+	for _, tc := range []struct{ name, path, body string }{
+		{"responses", "/v1/responses",
+			`{"model":"glm-5.2","stream":true,"input":"hi","tools":[{"type":"web_search"}]}`},
+		{"messages", "/v1/messages",
+			messagesBodyWithTools(`{"type":"web_search_20250305","name":"web_search"}`)},
+	} {
+		f := &searchToolFake{}
+		p := testPoolWith(&auth.Auth{UID: "c1", AccessToken: "at", ExpiresAt: 9999999999, Domain: "www.codebuddy.cn"})
+		h := NewHandler(Config{Pool: p, Upstream: f.client(),
+			Live: livecfg.New(livecfg.Snapshot{WebSearchOff: true})})
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("POST", tc.path, strings.NewReader(tc.body)))
+		if rec.Code != 200 {
+			t.Fatalf("%s: code=%d body=%s", tc.name, rec.Code, rec.Body.String())
+		}
+		if f.chatCalls != 1 || len(f.searchQ) != 0 {
+			t.Fatalf("%s: 关了托管搜索仍探测: chatCalls=%d searchQ=%v", tc.name, f.chatCalls, f.searchQ)
+		}
 	}
 }
 
